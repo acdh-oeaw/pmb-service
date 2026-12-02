@@ -1273,14 +1273,15 @@ class LabelFormTestCase(TestCase):
             ["Person_Geburtsname_Vorname", "Person_Pseudonym"],
         )
 
-    def test_all_label_types_without_matching_prefix(self):
+    def test_no_label_types_without_matching_prefix(self):
         self._create_prefixed_label_types()
-        self.assertEqual(
-            len(self._choice_names(PersonLabelForm(entity_type="event"))), 6
-        )
+        self.assertEqual(self._choice_names(PersonLabelForm(entity_type="event")), [])
+
+    def test_all_label_types_without_entity_type(self):
+        self._create_prefixed_label_types()
         self.assertEqual(len(self._choice_names(PersonLabelForm())), 6)
 
-    def test_current_label_type_stays_selectable_and_saveable(self):
+    def test_generic_label_type_is_neither_shown_nor_accepted(self):
         self._create_prefixed_label_types()
         generic = LabelType.objects.get(name="Namensvariante")
         person = Person.objects.create(name="Bahr", first_name="Hermann")
@@ -1289,22 +1290,26 @@ class LabelFormTestCase(TestCase):
         )
 
         form = PersonLabelForm(instance=label, entity_type="person")
-        self.assertIn("Namensvariante", self._choice_names(form))
-        self.assertNotIn("Werk_Arbeitstitel", self._choice_names(form))
+        self.assertEqual(
+            self._choice_names(form),
+            ["Person_Geburtsname_Vorname", "Person_Pseudonym"],
+        )
 
+        data = {"label": "Hansi B.", "isocode_639_3": "deu"}
         form = PersonLabelForm(
-            data={
-                "label": "Hansi B.",
-                "isocode_639_3": "deu",
-                "label_type": generic.pk,
-            },
-            entity_type=Person,
+            data={**data, "label_type": generic.pk}, entity_type=Person
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("label_type", form.errors)
+
+        pseudonym = LabelType.objects.get(name="Person_Pseudonym")
+        form = PersonLabelForm(
+            data={**data, "label_type": pseudonym.pk}, entity_type=Person
         )
         self.assertTrue(form.is_valid(), form.errors)
         form.save(site_instance=person, instance=label.pk)
         label.refresh_from_db()
-        self.assertEqual(label.label, "Hansi B.")
-        self.assertEqual(label.label_type, generic)
+        self.assertEqual(label.label_type, pseudonym)
 
 
 class PersonFirstNameLabelFilterTestCase(TestCase):
