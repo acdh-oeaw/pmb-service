@@ -4,6 +4,7 @@ import unicodedata
 
 from crispy_forms.helper import FormHelper
 from django import forms
+from django.db.models import Q
 
 from apis_core.apis_labels.models import Label
 from apis_core.apis_vocabularies.models import LabelType
@@ -14,6 +15,34 @@ def get_alphabetical_sort_key(obj):
     """Sorts case-insensitively and treats umlauts like their base letter."""
     decomposed = unicodedata.normalize("NFKD", str(obj))
     return "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
+
+
+LABEL_TYPE_PREFIXES = {
+    "person": "Person_",
+    "work": "Werk_",
+    "place": "Ort_",
+    "institution": "Institution_",
+    "event": "Ereignis_",
+}
+
+
+def get_label_types_for_entity(entity_type, current=None):
+    """Label types offered for an entity type, sorted alphabetically.
+
+    Only types whose name starts with the entity's prefix (e.g. "Person_") are
+    returned; ``current`` is always kept so an existing label stays editable.
+    Falls back to all types if no type carries the prefix.
+    """
+    if isinstance(entity_type, type):
+        entity_type = entity_type.__name__
+    prefix = LABEL_TYPE_PREFIXES.get(str(entity_type or "").lower())
+    label_types = LabelType.objects.all()
+    if prefix and label_types.filter(name__istartswith=prefix).exists():
+        query = Q(name__istartswith=prefix)
+        if current is not None:
+            query |= Q(pk=current.pk)
+        label_types = label_types.filter(query)
+    return sorted(label_types, key=get_alphabetical_sort_key)
 
 
 ##############################################
@@ -48,12 +77,16 @@ class EntityLabelForm(forms.ModelForm):
         return x
 
     def __init__(self, siteID=None, *args, **kwargs):
-        kwargs.pop("entity_type", False)
+        entity_type = kwargs.pop("entity_type", False)
         self.request = kwargs.pop("request", False)
         super().__init__(*args, **kwargs)
         self.fields["label"].required = True
         self.fields["label_type"].required = True
-        label_types = sorted(LabelType.objects.all(), key=get_alphabetical_sort_key)
+        # Only the displayed choices are narrowed; validation keeps the full
+        # queryset so labels with a legacy/generic type can still be saved.
+        label_types = get_label_types_for_entity(
+            entity_type, current=self.instance.label_type
+        )
         self.fields["label_type"].choices = [("", "---------")] + [
             (x.pk, str(x)) for x in label_types
         ]

@@ -1231,6 +1231,74 @@ class LabelFormTestCase(TestCase):
         label = form.save(site_instance=person)
         self.assertEqual(label.label_type, label_type)
 
+    def _choice_names(self, form):
+        return [label for _value, label in form.fields["label_type"].choices][1:]
+
+    def _create_prefixed_label_types(self):
+        for name in [
+            "Person_Pseudonym",
+            "Person_Geburtsname_Vorname",
+            "Werk_Arbeitstitel",
+            "Ort_Früherer-Name",
+            "Institution_Namensvariante",
+            "Namensvariante",
+        ]:
+            LabelType.objects.create(name=name)
+
+    def test_label_types_are_limited_to_entity_prefix(self):
+        self._create_prefixed_label_types()
+        expected = {
+            "person": ["Person_Geburtsname_Vorname", "Person_Pseudonym"],
+            "work": ["Werk_Arbeitstitel"],
+            "place": ["Ort_Früherer-Name"],
+            "institution": ["Institution_Namensvariante"],
+        }
+        for entity_type, names in expected.items():
+            with self.subTest(entity_type=entity_type):
+                form = PersonLabelForm(entity_type=entity_type)
+                self.assertEqual(self._choice_names(form), names)
+
+    def test_entity_class_is_accepted_as_entity_type(self):
+        self._create_prefixed_label_types()
+        form = PersonLabelForm(entity_type=Person)
+        self.assertEqual(
+            self._choice_names(form),
+            ["Person_Geburtsname_Vorname", "Person_Pseudonym"],
+        )
+
+    def test_all_label_types_without_matching_prefix(self):
+        self._create_prefixed_label_types()
+        self.assertEqual(
+            len(self._choice_names(PersonLabelForm(entity_type="event"))), 6
+        )
+        self.assertEqual(len(self._choice_names(PersonLabelForm())), 6)
+
+    def test_current_label_type_stays_selectable_and_saveable(self):
+        self._create_prefixed_label_types()
+        generic = LabelType.objects.get(name="Namensvariante")
+        person = Person.objects.create(name="Bahr", first_name="Hermann")
+        label = Label.objects.create(
+            label="Hansi", label_type=generic, temp_entity=person
+        )
+
+        form = PersonLabelForm(instance=label, entity_type="person")
+        self.assertIn("Namensvariante", self._choice_names(form))
+        self.assertNotIn("Werk_Arbeitstitel", self._choice_names(form))
+
+        form = PersonLabelForm(
+            data={
+                "label": "Hansi B.",
+                "isocode_639_3": "deu",
+                "label_type": generic.pk,
+            },
+            entity_type=Person,
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save(site_instance=person, instance=label.pk)
+        label.refresh_from_db()
+        self.assertEqual(label.label, "Hansi B.")
+        self.assertEqual(label.label_type, generic)
+
 
 class PersonFirstNameLabelFilterTestCase(TestCase):
     def setUp(self):
