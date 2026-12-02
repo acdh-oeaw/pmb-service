@@ -1,6 +1,7 @@
 import json
 from unittest import mock
 
+import requests
 from AcdhArcheAssets.uri_norm_rules import get_normalized_uri
 from django.apps import apps
 from django.conf import settings
@@ -682,8 +683,14 @@ class EntitiesTestCase(TestCase):
     def test_026_fetch_image(self):
         grillparzer = "https://d-nb.info/gnd/118542192"
         entity = import_from_normdata(grillparzer, "person")
-        entity.fetch_image(override=True)
-        entity.fetch_image()
+        try:
+            entity.fetch_image(override=True)
+            entity.fetch_image()
+        except requests.HTTPError as e:
+            # CI runners are regularly throttled by Wikimedia (429)
+            if e.response is not None and e.response.status_code == 429:
+                self.skipTest("Wikimedia rate limit (429)")
+            raise
         self.assertTrue(entity.img_url)
 
         self.assertTrue("Wikimedia Commons" in entity.img_credit_label())

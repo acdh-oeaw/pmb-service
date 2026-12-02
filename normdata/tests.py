@@ -1,5 +1,6 @@
 from unittest import mock
 
+import requests
 from acdh_wikidata_pyutils import WikiDataPlace
 from AcdhArcheAssets.uri_norm_rules import get_normalized_uri
 from django.test import TestCase
@@ -7,6 +8,7 @@ from pylobid.pylobid import PyLobidPerson
 
 from apis_core.apis_entities.models import Institution, Person, Place
 from apis_core.apis_metainfo.models import Uri
+from apis_core.apis_relations.models import PersonWork
 from normdata.utils import (
     fetch_image_safely,
     get_gender_from_pylobid,
@@ -15,6 +17,7 @@ from normdata.utils import (
     get_or_create_place_from_geonames,
     get_or_create_place_from_gnd,
     get_or_create_place_from_wikidata,
+    get_or_create_work_from_gnd,
     import_from_normdata,
 )
 
@@ -148,3 +151,42 @@ class FetchImageSafelyTestCase(TestCase):
         entity = mock.Mock()
         entity.fetch_image.side_effect = ConnectionError("commons down")
         fetch_image_safely(entity)
+
+
+class WorkCreatorFallbackTestCase(TestCase):
+    """Creators of a GND work are imported via GND if Wikidata has no match
+    (gnd_to_wikidata returns {}) or cannot be reached."""
+
+    WORK_GND = "https://d-nb.info/gnd/1234567890"
+    AUTHOR_GND = "https://d-nb.info/gnd/118542192"
+
+    def _import_work(self, gnd_to_wikidata):
+        fetched = mock.Mock(
+            pref_name="Der arme Spielmann",
+            date_of_creation="1848",
+            date_of_production="1848",
+            creators=[{"id": self.AUTHOR_GND, "role": "author"}],
+        )
+        author = Person.objects.create(name="Grillparzer", first_name="Franz")
+        with (
+            mock.patch("normdata.utils.PyLobidWork", return_value=fetched),
+            mock.patch("normdata.utils.gnd_to_wikidata", gnd_to_wikidata),
+            mock.patch(
+                "normdata.utils.get_or_create_person_from_gnd", return_value=author
+            ) as from_gnd,
+            mock.patch(
+                "normdata.utils.get_or_create_person_from_wikidata"
+            ) as from_wikidata,
+        ):
+            work = get_or_create_work_from_gnd(self.WORK_GND)
+        from_gnd.assert_called_once_with(self.AUTHOR_GND)
+        from_wikidata.assert_not_called()
+        self.assertTrue(
+            PersonWork.objects.filter(related_person=author, related_work=work).exists()
+        )
+
+    def test_no_wikidata_match(self):
+        self._import_work(mock.Mock(return_value={}))
+
+    def test_wikidata_rate_limited(self):
+        self._import_work(mock.Mock(side_effect=requests.HTTPError("429")))
