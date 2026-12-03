@@ -16,6 +16,28 @@ def get_alphabetical_sort_key(obj):
     return "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
 
 
+LABEL_TYPE_PREFIXES = {
+    "person": "Person_",
+    "work": "Werk_",
+    "place": "Ort_",
+    "institution": "Institution_",
+    "event": "Ereignis_",
+}
+
+
+def get_label_types_for_entity(entity_type):
+    """Label types allowed for an entity type: only those whose name starts
+    with the entity's prefix (e.g. "Person_"), so there may be none at all.
+    Without a known entity type all label types are returned."""
+    if isinstance(entity_type, type):
+        entity_type = entity_type.__name__
+    prefix = LABEL_TYPE_PREFIXES.get(str(entity_type or "").lower())
+    label_types = LabelType.objects.all()
+    if prefix:
+        label_types = label_types.filter(name__istartswith=prefix)
+    return label_types
+
+
 ##############################################
 # Generic
 ##############################################
@@ -48,14 +70,16 @@ class EntityLabelForm(forms.ModelForm):
         return x
 
     def __init__(self, siteID=None, *args, **kwargs):
-        kwargs.pop("entity_type", False)
+        entity_type = kwargs.pop("entity_type", False)
         self.request = kwargs.pop("request", False)
         super().__init__(*args, **kwargs)
         self.fields["label"].required = True
         self.fields["label_type"].required = True
-        label_types = sorted(LabelType.objects.all(), key=get_alphabetical_sort_key)
+        # the queryset restricts validation, the choices add the sorting
+        label_types = get_label_types_for_entity(entity_type)
+        self.fields["label_type"].queryset = label_types
         self.fields["label_type"].choices = [("", "---------")] + [
-            (x.pk, str(x)) for x in label_types
+            (x.pk, str(x)) for x in sorted(label_types, key=get_alphabetical_sort_key)
         ]
         self.helper = FormHelper()
         self.helper.form_class = "EntityLabelForm"

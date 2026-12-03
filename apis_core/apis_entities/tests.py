@@ -1,6 +1,7 @@
 import json
 from unittest import mock
 
+import requests
 from AcdhArcheAssets.uri_norm_rules import get_normalized_uri
 from django.apps import apps
 from django.conf import settings
@@ -682,8 +683,14 @@ class EntitiesTestCase(TestCase):
     def test_026_fetch_image(self):
         grillparzer = "https://d-nb.info/gnd/118542192"
         entity = import_from_normdata(grillparzer, "person")
-        entity.fetch_image(override=True)
-        entity.fetch_image()
+        try:
+            entity.fetch_image(override=True)
+            entity.fetch_image()
+        except requests.HTTPError as e:
+            # CI runners are regularly throttled by Wikimedia (429)
+            if e.response is not None and e.response.status_code == 429:
+                self.skipTest("Wikimedia rate limit (429)")
+            raise
         self.assertTrue(entity.img_url)
 
         self.assertTrue("Wikimedia Commons" in entity.img_credit_label())
@@ -1230,6 +1237,79 @@ class LabelFormTestCase(TestCase):
         self.assertTrue(form.is_valid(), form.errors)
         label = form.save(site_instance=person)
         self.assertEqual(label.label_type, label_type)
+
+    def _choice_names(self, form):
+        return [label for _value, label in form.fields["label_type"].choices][1:]
+
+    def _create_prefixed_label_types(self):
+        for name in [
+            "Person_Pseudonym",
+            "Person_Geburtsname_Vorname",
+            "Werk_Arbeitstitel",
+            "Ort_Früherer-Name",
+            "Institution_Namensvariante",
+            "Namensvariante",
+        ]:
+            LabelType.objects.create(name=name)
+
+    def test_label_types_are_limited_to_entity_prefix(self):
+        self._create_prefixed_label_types()
+        expected = {
+            "person": ["Person_Geburtsname_Vorname", "Person_Pseudonym"],
+            "work": ["Werk_Arbeitstitel"],
+            "place": ["Ort_Früherer-Name"],
+            "institution": ["Institution_Namensvariante"],
+        }
+        for entity_type, names in expected.items():
+            with self.subTest(entity_type=entity_type):
+                form = PersonLabelForm(entity_type=entity_type)
+                self.assertEqual(self._choice_names(form), names)
+
+    def test_entity_class_is_accepted_as_entity_type(self):
+        self._create_prefixed_label_types()
+        form = PersonLabelForm(entity_type=Person)
+        self.assertEqual(
+            self._choice_names(form),
+            ["Person_Geburtsname_Vorname", "Person_Pseudonym"],
+        )
+
+    def test_no_label_types_without_matching_prefix(self):
+        self._create_prefixed_label_types()
+        self.assertEqual(self._choice_names(PersonLabelForm(entity_type="event")), [])
+
+    def test_all_label_types_without_entity_type(self):
+        self._create_prefixed_label_types()
+        self.assertEqual(len(self._choice_names(PersonLabelForm())), 6)
+
+    def test_generic_label_type_is_neither_shown_nor_accepted(self):
+        self._create_prefixed_label_types()
+        generic = LabelType.objects.get(name="Namensvariante")
+        person = Person.objects.create(name="Bahr", first_name="Hermann")
+        label = Label.objects.create(
+            label="Hansi", label_type=generic, temp_entity=person
+        )
+
+        form = PersonLabelForm(instance=label, entity_type="person")
+        self.assertEqual(
+            self._choice_names(form),
+            ["Person_Geburtsname_Vorname", "Person_Pseudonym"],
+        )
+
+        data = {"label": "Hansi B.", "isocode_639_3": "deu"}
+        form = PersonLabelForm(
+            data={**data, "label_type": generic.pk}, entity_type=Person
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("label_type", form.errors)
+
+        pseudonym = LabelType.objects.get(name="Person_Pseudonym")
+        form = PersonLabelForm(
+            data={**data, "label_type": pseudonym.pk}, entity_type=Person
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save(site_instance=person, instance=label.pk)
+        label.refresh_from_db()
+        self.assertEqual(label.label_type, pseudonym)
 
 
 class PersonFirstNameLabelFilterTestCase(TestCase):

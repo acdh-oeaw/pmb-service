@@ -1,3 +1,4 @@
+import requests
 from acdh_geonames_utils.gn_client import gn_as_object
 from acdh_id_reconciler import geonames_to_wikidata, gnd_to_wikidata
 from acdh_wikidata_pyutils import (
@@ -411,10 +412,15 @@ def get_or_create_work_from_gnd(uri):
             pass
         for x in fetched_item.creators:
             if x["role"] in ["firstAuthor", "author", "firstComposer"]:
+                # gnd_to_wikidata returns {} without a match; fall back to GND
+                # then, and also when Wikidata is unreachable or rate-limited
                 try:
-                    wikidata_url = gnd_to_wikidata(x["id"])["wikidata"]
+                    wikidata_url = gnd_to_wikidata(x["id"]).get("wikidata")
+                except requests.RequestException:
+                    wikidata_url = None
+                if wikidata_url:
                     creator = get_or_create_person_from_wikidata(wikidata_url)
-                except IndexError:
+                else:
                     creator = get_or_create_person_from_gnd(x["id"])
                 try:
                     relation_type = PersonWorkRelation.objects.get(id=CREATED_REL[0])
