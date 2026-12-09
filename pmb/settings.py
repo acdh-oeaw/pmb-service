@@ -393,7 +393,11 @@ DOMAIN_MAPPING = [
     ("operapolitics/spielplan-wiener-oper", "spielplan-oper", "#337ab7"),
     ("wien-wo-es-war", "wien-wo-es-war", "#734E25"),
     ("kraus-vorleser", "kraus-vorleser", "#A56114"),
-    ("ibsenstage", "ibsenstage", "#0D6EFD"),
+    ("ibsenstage", "ibsenstage", "#B56152"),
+    ("brahms-online.oeaw", "brahms-online", "#00ACC1"),
+    ("schoenberg-ue.at", "schoenberg-ue", "#C2A15B"),
+    ("schubert-digital.at", "schubert-digital", "#871E0C"),
+    ("stefanzweig.digital", "zweig-digital", "#631A34"),
 ]
 
 # projects delivering a pmb_uris-in-use.csv, see `manage.py sync_uris_in_use`;
