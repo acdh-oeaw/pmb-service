@@ -12,7 +12,7 @@ Diese Datei legt fest, wie CSV-Dateien aufgebaut sein müssen, damit sie automat
 
 Eine CSV-Datei enthält immer nur Entitäten **eines** Typs.
 
-Vorlagen zum Ausfüllen liegen in [import-templates/](import-templates/): [persons.csv](import-templates/persons.csv), [places.csv](import-templates/places.csv), [works.csv](import-templates/works.csv), [institutions.csv](import-templates/institutions.csv), [events.csv](import-templates/events.csv). Jede enthält alle Spalten des Typs und eine Beispielzeile, die vor dem Ausfüllen gelöscht wird.
+Vorlagen zum Ausfüllen liegen in [import-templates/](import-templates/): [persons.csv](import-templates/persons.csv), [places.csv](import-templates/places.csv), [works.csv](import-templates/works.csv), [institutions.csv](import-templates/institutions.csv), [events.csv](import-templates/events.csv). Jede enthält alle Spalten des Typs und eine Beispielzeile, die vor dem Ausfüllen gelöscht wird. In den Beispielzeilen ist `collection` leer, weil die ID erfragt werden muss.
 
 ### Bearbeiten in Google Sheets
 
@@ -54,7 +54,7 @@ Unabhängig vom Format gilt außerdem: Ein Wert darf nicht mit `=` beginnen, son
 | `institution`        | nein    | ja              | Beziehungen zu Institutionen. |
 | `event`              | nein    | ja              | Beziehungen zu Ereignissen. |
 | `label_<labeltyp>`   | nein    | ja              | Weitere Namen. Für jeden Labeltyp eine eigene Spalte: `label_` und der Name des Labeltyps in Kleinbuchstaben, z. B. `label_person_pseudonym` für den Labeltyp `Person_Pseudonym`. Erlaubt sind nur die Labeltypen mit dem Präfix des Entitätstyps (siehe Vorlagen). |
-| `collection`         | nein    | ja              | Namen weiterer Sammlungen, denen die Entität zugeordnet wird. Die Sammlung des Projekts ergibt sich bereits aus `domain`. |
+| `collection`         | nein    | ja              | ID der Sammlung, der die Entität zugeordnet wird. Die ID ist eine laufende Nummer der PMB und lässt sich nicht aus dem Namen ableiten: Sie muss vor dem Ausfüllen bei der PMB-Redaktion erfragt werden. Zusätzlich ergibt sich eine Sammlung aus `domain` (siehe Abschnitt 5). |
 | `notes`              | nein    | nein            | Anmerkungen. |
 | `references`         | nein    | nein            | Literatur und Quellenangaben. |
 | `img_url`            | nein    | nein            | URL eines Bildes, z. B. von Wikimedia Commons. |
@@ -346,6 +346,7 @@ Zeilen, die nicht importiert werden können, werden mit Zeilennummer und Grund i
 - Labeltyp ohne passendes Präfix für den Entitätstyp,
 - unbekannte Spalte (die ganze Datei wird dann nicht importiert),
 - `pmb_id` existiert nicht oder gehört zu einem anderen Entitätstyp,
+- eine ID in `collection` gehört zu keiner Sammlung,
 - URIs einer Zeile zeigen auf verschiedene PMB-Entitäten.
 
 Nur als Warnung (die Zeile wird importiert, die Beziehung fehlt oder kommt hinzu):
