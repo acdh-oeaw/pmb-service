@@ -1,83 +1,71 @@
 # Entitäten per CSV in die PMB importieren
 
-Diese Datei legt fest, wie CSV-Dateien aufgebaut sein müssen, damit sie automatisiert in die PMB importiert werden können. Für jeden der fünf Entitätstypen gibt es eine eigene Vorlage:
+So müssen CSV-Dateien aufgebaut sein, damit sie automatisiert in die PMB importiert werden können. Eine Datei enthält immer nur Entitäten **eines** Typs:
 
-| Entitätstyp | Modell        | Dateiname (Empfehlung)    |
-|-------------|---------------|---------------------------|
-| Person      | `Person`      | `<domain>_persons.csv`      |
-| Ort         | `Place`       | `<domain>_places.csv`       |
-| Institution | `Institution` | `<domain>_institutions.csv` |
-| Ereignis    | `Event`       | `<domain>_events.csv`       |
-| Werk        | `Work`        | `<domain>_works.csv`        |
+| Entitätstyp | Modell        | Dateiname (Empfehlung)      | Vorlage |
+|-------------|---------------|-----------------------------|---------|
+| Person      | `Person`      | `<domain>_persons.csv`      | [persons.csv](import-templates/persons.csv) |
+| Ort         | `Place`       | `<domain>_places.csv`       | [places.csv](import-templates/places.csv) |
+| Institution | `Institution` | `<domain>_institutions.csv` | [institutions.csv](import-templates/institutions.csv) |
+| Ereignis    | `Event`       | `<domain>_events.csv`       | [events.csv](import-templates/events.csv) |
+| Werk        | `Work`        | `<domain>_works.csv`        | [works.csv](import-templates/works.csv) |
 
-Eine CSV-Datei enthält immer nur Entitäten **eines** Typs.
-
-Vorlagen zum Ausfüllen liegen in [import-templates/](import-templates/): [persons.csv](import-templates/persons.csv), [places.csv](import-templates/places.csv), [works.csv](import-templates/works.csv), [institutions.csv](import-templates/institutions.csv), [events.csv](import-templates/events.csv). Jede enthält alle Spalten des Typs und eine Beispielzeile, die vor dem Ausfüllen gelöscht wird.
+Jede Vorlage enthält alle Spalten des Typs und eine Beispielzeile, die vor dem Ausfüllen gelöscht wird.
 
 ### Bearbeiten in Google Sheets
 
-Das Format ist so gewählt, dass Google Sheets beim Import keine Werte verändert. Die Vorlagen können einfach in Google Drive hochgeladen und als Google-Tabelle geöffnet werden; für die PMB wird über *Datei → Herunterladen → Kommagetrennte Werte (.csv)* exportiert. Getestet am 9.12.2026 (Upload mit Umwandlung in eine Google-Tabelle, deutsche Spracheinstellung, Export als CSV):
+Die Vorlagen können in Google Drive hochgeladen, als Google-Tabelle bearbeitet und über *Datei → Herunterladen → Kommagetrennte Werte (.csv)* exportiert werden. Das Format ist so gewählt, dass Sheets keine Werte verändert (getestet am 9.12.2026, deutsche Spracheinstellung). Deshalb:
 
-| unverändert                                                         | verändert (deshalb nicht verwendet)                  |
-|---------------------------------------------------------------------|------------------------------------------------------|
-| Daten wie `1862-05-15`, `1862-05`, `1894`, `15.5.1862`, `ab 1900`    | `88:50` → `88:50:00` (Uhrzeit), daher `r88:50`        |
-| geschriebene Daten wie `[5.?] Mai 1900<1900-05-05>`                  | `-1109:12695` → `-1320:35:00`, daher `r-1109:12695`   |
-| URIs, Listen mit `\|`, Beziehungen mit `r` wie `r88:50{1862-05-15}`  | `48.20849` → `4.820.849`, daher `geo:48.20849,16.37208` |
-| `geo:48.20849,16.37208`                                              | |
-
-Unabhängig vom Format gilt außerdem: Ein Wert darf nicht mit `=` beginnen, sonst berechnet Sheets ihn als Formel; und führende Nullen gehen verloren (`0050` → `50`). Beides kommt in den Vorlagen nicht vor.
+- Beziehungen beginnen mit `r` (`r88:50`), sonst wird `88:50` zur Uhrzeit.
+- Koordinaten stehen als `geo:48.20849,16.37208`, sonst wird `48.20849` zu `4.820.849`.
+- Kein Wert darf mit `=` beginnen (Formel), führende Nullen gehen verloren (`0050` → `50`).
 
 ## 1. Allgemeine Regeln
 
-- **Kodierung:** UTF-8 ohne BOM. Texte werden beim Import in Unicode-NFC normalisiert.
-- **Feldtrenner:** Komma (`,`).
-- **Textbegrenzer:** doppeltes Anführungszeichen (`"`). Ein Anführungszeichen im Wert wird verdoppelt (`""`).
-- **Kopfzeile:** Die erste Zeile enthält die Spaltennamen genau so, wie sie unten stehen. Alle Spaltennamen sind klein geschrieben und enthalten keine Leerzeichen; Wörter sind mit `_` verbunden. Bindestriche kommen nur vor, wo der Name eines Labeltyps sie enthält (z. B. `label_person_geburtsname-vorname`). Die Reihenfolge der Spalten ist beliebig. Optionale Spalten dürfen fehlen.
-- **Mehrere Werte in einer Zelle:** werden mit `|` getrennt, z. B. `Schriftsteller/Schriftstellerin|Arzt/Ärztin`. Leerzeichen vor und nach `|` werden entfernt. Ein `|` darf deshalb in keinem Wert selbst vorkommen.
-- **Leere Zelle:** Es gibt keinen Wert. Bei einer Aktualisierung (siehe `pmb_id`) bleibt der bestehende Wert dann unverändert.
+- **Kodierung:** UTF-8 ohne BOM. Texte werden in Unicode-NFC normalisiert.
+- **Feldtrenner:** Komma. **Textbegrenzer:** `"`; ein `"` im Wert wird verdoppelt (`""`).
+- **Kopfzeile:** Spaltennamen genau wie unten (klein, ohne Leerzeichen). Reihenfolge beliebig, optionale Spalten dürfen fehlen.
+- **Mehrere Werte in einer Zelle:** mit `|` getrennt, z. B. `Schriftsteller/Schriftstellerin|Arzt/Ärztin`. Leerzeichen um `|` werden entfernt; `|` darf in keinem Wert selbst vorkommen.
+- **Leere Zelle:** kein Wert. Bei einer Aktualisierung (`pmb_id`) bleibt der bestehende Wert erhalten.
 - **Eine Zeile = eine Entität.**
 
 ## 2. Spalten für alle Entitätstypen
 
-| Spalte               | Pflicht | Mehrfach (`\|`) | Inhalt |
-|----------------------|---------|-----------------|--------|
-| `domain`             | **ja**  | nein            | Domain des Projekts, für das der Eintrag importiert wird, z. B. `schnitzler-briefe`. Erlaubte Werte siehe Abschnitt 5. |
-| `domain_uri`         | empfohlen | ja            | URL der Entität im Projekt, z. B. `https://schnitzler-briefe.acdh.oeaw.ac.at/pmb2121.html`. Wird als URI mit der Domain aus `domain` gespeichert. |
-| `pmb_id`             | nein    | nein            | ID einer schon bestehenden PMB-Entität (nur die Zahl, z. B. `2121`). Ist sie gesetzt, wird diese Entität ergänzt statt eine neue angelegt. |
-| `name`               | **ja**  | nein            | Hauptname bzw. -titel. Bei Personen der Nachname. |
-| `uris`               | nein    | ja              | Normdaten-URIs (GND, Wikidata, GeoNames, ÖBL …). Die Domain jeder URI wird aus ihrer Adresse bestimmt. |
-| `start_date_written` | nein    | nein            | Anfangsdatum (Person: Geburt; Ort/Institution: Gründung; Ereignis: Beginn; Werk: Entstehung bzw. Erscheinen). Formate siehe Abschnitt 6. |
-| `end_date_written`   | nein    | nein            | Enddatum (Person: Tod; Institution: Auflösung; Ereignis: Ende). |
-| `person`             | nein    | ja              | Beziehungen zu Personen (siehe „Beziehungen“). |
-| `place`              | nein    | ja              | Beziehungen zu Orten. |
-| `work`               | nein    | ja              | Beziehungen zu Werken. |
-| `institution`        | nein    | ja              | Beziehungen zu Institutionen. |
-| `event`              | nein    | ja              | Beziehungen zu Ereignissen. |
-| `label_<labeltyp>`   | nein    | ja              | Weitere Namen. Für jeden Labeltyp eine eigene Spalte: `label_` und der Name des Labeltyps in Kleinbuchstaben, z. B. `label_person_pseudonym` für den Labeltyp `Person_Pseudonym`. Erlaubt sind nur die Labeltypen mit dem Präfix des Entitätstyps (siehe Vorlagen). |
-| `collection`         | nein    | ja              | Namen weiterer Sammlungen, denen die Entität zugeordnet wird. Die Sammlung des Projekts ergibt sich bereits aus `domain`. |
-| `notes`              | nein    | nein            | Anmerkungen. |
-| `references`         | nein    | nein            | Literatur und Quellenangaben. |
-| `img_url`            | nein    | nein            | URL eines Bildes, z. B. von Wikimedia Commons. |
+| Spalte               | Pflicht   | Mehrfach | Inhalt |
+|----------------------|-----------|----------|--------|
+| `domain`             | **ja**    | nein     | Domain des Projekts, z. B. `schnitzler-briefe` (siehe Abschnitt 5). |
+| `domain_uri`         | empfohlen | ja       | URL der Entität im Projekt, z. B. `https://schnitzler-briefe.acdh.oeaw.ac.at/pmb2121.html`. |
+| `pmb_id`             | nein      | nein     | ID einer bestehenden PMB-Entität (nur die Zahl). Diese wird ergänzt statt eine neue angelegt. |
+| `name`               | **ja**    | nein     | Hauptname bzw. Titel; bei Personen der Nachname. |
+| `uris`               | nein      | ja       | Normdaten-URIs (GND, Wikidata, GeoNames, ÖBL …). |
+| `start_date_written` | nein      | nein     | Anfangsdatum (Geburt, Gründung, Beginn, Entstehung). Formate siehe Abschnitt 6. |
+| `end_date_written`   | nein      | nein     | Enddatum (Tod, Auflösung, Ende). |
+| `person`, `place`, `work`, `institution`, `event` | nein | ja | Beziehungen (siehe Abschnitt 3). |
+| `label_<labeltyp>`   | nein      | ja       | Weitere Namen, je Labeltyp eine Spalte, z. B. `label_person_pseudonym` für `Person_Pseudonym`. Nur Labeltypen des eigenen Entitätstyps. |
+| `collection`         | nein      | ja       | ID der Sammlung. Lässt sich nicht aus dem Namen ableiten, **vorher bei der PMB-Redaktion erfragen.** |
+| `notes`              | nein      | nein     | Anmerkungen. |
+| `references`         | nein      | nein     | Literatur und Quellen. |
+| `img_url`            | nein      | nein     | Bild-URL, z. B. Wikimedia Commons. |
 
-### Zuordnung zu bestehenden Entitäten (Dubletten)
+### Dubletten
 
-Bevor eine neue Entität angelegt wird, wird in dieser Reihenfolge gesucht:
+Vor dem Anlegen wird gesucht:
 
-1. `pmb_id`: Die Entität mit dieser ID wird verwendet.
-2. `uris` und `domain_uri`: Ist eine der URIs schon in der PMB gespeichert, wird die zugehörige Entität verwendet.
-3. Wird nichts gefunden, wird eine neue Entität angelegt. Ist eine GND-, Wikidata- oder GeoNames-URI angegeben, werden die Grunddaten von dort geholt und durch die Werte der CSV ergänzt.
+1. `pmb_id` gesetzt → diese Entität.
+2. Eine URI aus `uris` oder `domain_uri` ist schon in der PMB → diese Entität.
+3. Sonst wird neu angelegt; mit GND-, Wikidata- oder GeoNames-URI werden die Grunddaten von dort geholt und durch die CSV ergänzt.
 
-Zeigen zwei URIs einer Zeile auf zwei verschiedene PMB-Entitäten, wird die Zeile nicht importiert, sondern im Fehlerbericht ausgegeben.
+Zeigen URIs einer Zeile auf verschiedene PMB-Entitäten, wird die Zeile nicht importiert.
 
 ### Vokabulare
 
-In den Spalten `profession`, `title` und `kind` muss der Wert genau einem Eintrag im jeweiligen PMB-Vokabular entsprechen, inklusive Groß- und Kleinschreibung und eventueller Kürzel in Klammern (z. B. `Besiedelter Ort (A.BSO)`). Statt des Namens kann auch die ID des Vokabulareintrags angegeben werden. Das ist bei mehrdeutigen Namen nötig, etwa bei Berufen, die mehrfach vorkommen. Unbekannte Werte werden **nicht** neu angelegt, sondern im Fehlerbericht ausgegeben.
+Werte in `profession`, `title` und `kind` müssen exakt einem Eintrag des PMB-Vokabulars entsprechen, inklusive Kürzel (z. B. `Besiedelter Ort (A.BSO)`). Alternativ die ID des Eintrags; bei mehrdeutigen Namen ist das nötig. Unbekannte Werte werden nicht angelegt, sondern gemeldet.
 
 ## 3. Beziehungen
 
 ### Aufbau
 
-Jede CSV hat fünf Beziehungsspalten, eine je Ziel-Entitätstyp: `person`, `place`, `work`, `institution`, `event`. Die Spalte gibt an, **wohin** die Beziehung führt; die Zeile ist die Entität, **von der** sie ausgeht. Eine Beziehung wird so geschrieben:
+Die Spalte (`person`, `place`, `work`, `institution`, `event`) gibt den Typ des Ziels an, die Zeile ist der Ausgangspunkt.
 
 ```text
 r<beziehungs-id>:<ziel>
@@ -85,34 +73,24 @@ r<beziehungs-id>:<ziel>{<von>}
 r<beziehungs-id>:<ziel>{<von>;<bis>}
 ```
 
-Mehrere Beziehungen in einer Zelle werden mit `|` getrennt.
+- `r`: fester Anfang.
+- `<beziehungs-id>`: ID des Beziehungstyps (siehe Spickzettel), bei gleichem Entitätstyp ggf. mit `-` (siehe „Richtung“).
+- `:`: maßgeblich ist der **erste** Doppelpunkt, das Ziel darf also `https:` enthalten.
+- `{<von>;<bis>}`: optionales Datum, Formate wie in Abschnitt 6. Jeder Teil darf leer sein.
 
-| Teil              | Inhalt |
-|-------------------|--------|
-| `r`               | fester Anfang jeder Beziehung (für „relation“). Ohne den Buchstaben würde Google Sheets z. B. `88:50` als Uhrzeit 88:50:00 lesen. |
-| `<beziehungs-id>` | ID des Beziehungstyps in der PMB (siehe Spickzettel). Bei Beziehungen zwischen zwei Entitäten desselben Typs mit vorangestelltem `-` für die Gegenrichtung, also `r-1109:…` (siehe unten). |
-| `:`               | trennt die ID vom Ziel. Maßgeblich ist der **erste** Doppelpunkt, das Ziel darf also eine URI mit `https:` sein. |
-| `<ziel>`          | Verweis auf die andere Entität: PMB-ID oder URI (siehe „Ziel“). |
-| `{…}`             | optional: Datum der Beziehung. Geschweifte Klammern kommen weder in URIs noch in Datumsangaben vor. |
-| `<von>;<bis>`     | Anfangs- und Enddatum, getrennt durch `;`. Jedes der beiden darf leer sein. Es gelten alle Formate aus Abschnitt 6, auch geschriebene Daten wie `[5.?] Mai 1900<1900-05-05>`. Sie werden als `start_date_written` bzw. `end_date_written` der Beziehung gespeichert. |
-
-Beispiele:
-
-| Eintrag (in der Spalte `place` einer Personen-CSV) | Bedeutung |
-|------------------------------------------|-----------|
-| `r88:50`                                  | geboren in Wien (PMB-ID 50), ohne Datum |
-| `r88:50{1862-05-15}`                      | dasselbe mit Datum |
-| `r88:https://www.geonames.org/2761369`    | Ziel über eine URI statt der PMB-ID |
-| `r88:50{[5.?] Mai 1900<1900-05-05>}`      | mit geschriebenem Datum: angezeigt wird der Text, gerechnet wird mit dem Datum in spitzen Klammern |
-| `r1181:50{1870;1880}`                     | hält sich auf in Wien (1181), mit Anfangs- und Enddatum |
-| `r1181:50{;1880}`                         | dasselbe, nur mit Enddatum |
-| `r88:50{1862-05-15}\|r89:50{1931-10-21}`   | zwei Beziehungen in einer Zelle |
-
-Enthält eine Zelle ein Komma (etwa in `um 1900<1900-01-01,1895-01-01,1905-12-31>`), muss sie wie jeder CSV-Wert mit Komma in `"` stehen.
+| Eintrag (Spalte `place`, Personen-CSV) | Bedeutung |
+|----------------------------------------|-----------|
+| `r88:50`                                | geboren in Wien (PMB-ID 50) |
+| `r88:50{1862-05-15}`                    | mit Datum |
+| `r88:https://www.geonames.org/2761369`  | Ziel als URI |
+| `r88:50{[5.?] Mai 1900<1900-05-05>}`    | mit geschriebenem Datum |
+| `r1181:50{1870;1880}`                   | hält sich auf in Wien, von–bis |
+| `r1181:50{;1880}`                       | nur Enddatum |
+| `r88:50{1862-05-15}\|r89:50{1931-10-21}` | zwei Beziehungen |
 
 ### Ziel
 
-In Beziehungsspalten steht keine Bezeichnung, denn Namen sind nicht eindeutig. Stattdessen steht dort ein Verweis in einer dieser Formen:
+Keine Namen, sondern ein Verweis:
 
 | Form                       | Beispiel |
 |----------------------------|----------|
@@ -121,87 +99,68 @@ In Beziehungsspalten steht keine Bezeichnung, denn Namen sind nicht eindeutig. S
 | Normdaten-URI              | `https://www.geonames.org/2761369`, `https://d-nb.info/gnd/118609807` |
 | Projekt-URI (`domain_uri`) | `https://schnitzler-briefe.acdh.oeaw.ac.at/pmb50.html` |
 
-Der Verweis wird so aufgelöst:
-
-1. Ist es eine PMB-ID oder eine URI, die schon in der PMB gespeichert ist, wird die zugehörige Entität verwendet. Sie muss den Typ haben, den die Spalte angibt.
-2. Ist es eine GND-, Wikidata- oder GeoNames-URI, die noch nicht in der PMB gespeichert ist, wird die Entität aus den Normdaten neu angelegt.
-3. Sonst kann der Verweis nicht aufgelöst werden. Die Entität der Zeile wird trotzdem importiert, nur diese Beziehung fehlt, und der Verweis wird im Fehlerbericht ausgegeben.
+1. PMB-ID oder bekannte URI → diese Entität (sie muss den Typ der Spalte haben).
+2. Unbekannte GND-, Wikidata- oder GeoNames-URI → Entität wird aus den Normdaten angelegt.
+3. Sonst fehlt nur diese Beziehung; die Zeile wird importiert, der Verweis gemeldet.
 
 ### Richtung
 
-- **Verschiedene Entitätstypen** (z. B. Person – Ort): Die Richtung ergibt sich aus den Typen. `r88` bedeutet „Person geboren in Ort“, egal ob die Beziehung in der Spalte `place` der Personen-CSV oder in der Spalte `person` der Orts-CSV steht. Ein `-` vor der ID ist hier nicht erlaubt.
-- **Gleicher Entitätstyp** (z. B. Person – Person, Werk – Werk): Die Zeile ist die Ausgangsseite, die Bezeichnung wird also „Zeile *Beziehung* Ziel“ gelesen. Für die Gegenrichtung steht `-` vor der ID. Beispiel in der Zeile von Arthur Schnitzler (2121), Spalte `person`:
-  - `r1109:12695` heißt „Arthur Schnitzler *ist Elternteil von* Johann Schnitzler“ (falsch),
-  - `r-1109:12695` heißt „Johann Schnitzler *ist Elternteil von* Arthur Schnitzler“ (richtig).
+- **Verschiedene Entitätstypen:** Die Richtung ergibt sich aus den Typen. `r88` heißt immer „Person geboren in Ort“, gleich ob in der Personen- oder der Orts-CSV. Ein `-` ist hier nicht erlaubt.
+- **Gleicher Entitätstyp:** gelesen „Zeile *Beziehung* Ziel“; `-` kehrt die Richtung um. In der Zeile Arthur Schnitzler (2121), Spalte `person`:
+  - `r1109:12695` = „Arthur Schnitzler *ist Elternteil von* Johann Schnitzler“ (falsch)
+  - `r-1109:12695` = „Johann Schnitzler *ist Elternteil von* Arthur Schnitzler“ (richtig)
 
 ### Prüfungen
 
-- Die Beziehungs-ID muss zu den beiden Entitätstypen passen. `88` (Person – Ort) ist z. B. in der Spalte `work` einer Personen-CSV oder in der Spalte `place` einer Werk-CSV ein Fehler.
+- Die Beziehungs-ID muss zu beiden Entitätstypen passen.
 - Bestehende Beziehungen werden nie gelöscht oder ersetzt.
-- Gibt es schon eine Beziehung desselben Typs zwischen denselben zwei Entitäten mit denselben Datumsangaben, wird keine zweite angelegt. Das gilt auch, wenn dieselbe Beziehung in zwei Dateien steht (z. B. in der Personen- und in der Orts-CSV).
-- Hat eine Person schon einen anderen Geburts- oder Sterbeort, wird der neue zusätzlich angelegt und im Fehlerbericht als Warnung ausgegeben.
+- Gleicher Typ, gleiche Entitäten, gleiche Daten → keine zweite Beziehung, auch wenn sie in zwei Dateien steht.
+- Ein abweichender Geburts- oder Sterbeort wird zusätzlich angelegt und als Warnung gemeldet.
 
-### Ablauf: zwei Durchgänge
+### Ablauf
 
-Weil jede Datei auf jede andere verweisen kann, läuft der Import in zwei Durchgängen:
+1. Alle Dateien ohne Beziehungen importieren: Orte, Personen, Werke, Institutionen, Ereignisse.
+2. Dann die Beziehungsspalten aller Dateien auswerten.
 
-1. **Entitäten:** Alle Dateien werden ohne Beziehungen importiert, in dieser Reihenfolge:
-   1. Orte
-   2. Personen
-   3. Werke
-   4. Institutionen
-   5. Ereignisse
-2. **Beziehungen:** Danach werden die Beziehungsspalten aller Dateien ausgewertet.
+So kann eine Beziehung über `domain_uri` auf eine Entität derselben Lieferung verweisen.
 
-So kann jede Beziehung auf eine Entität verweisen, die erst in derselben Lieferung angelegt wird, über deren `domain_uri`.
+### Spickzettel
 
-### Spickzettel: häufige Beziehungstypen
+„A → B“ liest sich von der erst- zur zweitgenannten Entität.
 
-Die Bezeichnung „A → B“ liest sich von der erstgenannten zur zweitgenannten Entität. Wo die ID steht, hängt von der Datei ab: In der CSV der ersten Entität steht sie in der Spalte der zweiten und umgekehrt.
+| Beziehung zwischen     | ID   | A → B                              | B → A                                | z. B. in |
+|------------------------|------|------------------------------------|--------------------------------------|----------|
+| Person – Ort           | 88   | geboren in                         | Geburtsort von                       | Personen-CSV, `place` |
+| Person – Ort           | 89   | gestorben in                       | Sterbeort von                        | Personen-CSV, `place` |
+| Person – Werk          | 1049 | hat geschaffen                     | geschaffen von                       | Werk-CSV, `person` |
+| Person – Werk          | 5070 | hat geschaffen (Textgrundlage) von | wurde geschaffen (Textgrundlage) von | Werk-CSV, `person` |
+| Person – Werk          | 1217 | hat geschaffen (Vertonung)         | wurde geschaffen (Vertonung) von     | Werk-CSV, `person` |
+| Person – Ereignis      | 1256 | mitwirkend                         | hat mitwirkend                       | Ereignis-CSV, `person` |
+| Person – Person        | 1109 | ist Elternteil von                 | ist Kind von                         | Personen-CSV, `person` |
+| Institution – Ort      | 970  | angesiedelt in                     | enthält                              | Institutionen-CSV, `place` |
+| Institution – Ereignis | 1351 | veranstaltet                       | veranstaltet von                     | Ereignis-CSV, `institution` |
+| Ort – Ereignis         | 1202 | Veranstaltungsort von              | veranstaltet in                      | Ereignis-CSV, `place` |
+| Ereignis – Werk        | 1201 | ist Aufführung von                 | wurde aufgeführt bei                 | Ereignis-CSV, `work` |
 
-| Beziehung zwischen | ID   | Bezeichnung A → B                      | Gegenrichtung B → A                       | z. B. in |
-|--------------------|------|----------------------------------------|-------------------------------------------|----------|
-| Person – Ort       | 88   | geboren in                             | Geburtsort von                            | Personen-CSV, Spalte `place` |
-| Person – Ort       | 89   | gestorben in                           | Sterbeort von                             | Personen-CSV, Spalte `place` |
-| Person – Werk      | 1049 | hat geschaffen                         | geschaffen von                            | Werk-CSV, Spalte `person` |
-| Person – Werk      | 5070 | hat geschaffen (Textgrundlage) von     | wurde geschaffen (Textgrundlage) von      | Werk-CSV, Spalte `person` |
-| Person – Werk      | 1217 | hat geschaffen (Vertonung)             | wurde geschaffen (Vertonung) von          | Werk-CSV, Spalte `person` |
-| Person – Ereignis  | 1256 | mitwirkend                             | hat mitwirkend                            | Ereignis-CSV, Spalte `person` |
-| Person – Person    | 1109 | ist Elternteil von                     | ist Kind von                              | Personen-CSV, Spalte `person` |
-| Institution – Ort  | 970  | angesiedelt in                         | enthält                                   | Institutionen-CSV, Spalte `place` |
-| Institution – Ereignis | 1351 | veranstaltet                       | veranstaltet von                          | Ereignis-CSV, Spalte `institution` |
-| Ort – Ereignis     | 1202 | Veranstaltungsort von                  | veranstaltet in                           | Ereignis-CSV, Spalte `place` |
-| Ereignis – Werk    | 1201 | ist Aufführung von                     | wurde aufgeführt bei                      | Ereignis-CSV, Spalte `work` |
-
-Alle Beziehungstypen eines Paars liefert die PMB-API, z. B. für Person – Ort: <https://pmb.acdh.oeaw.ac.at/apis/api/vocabularies/personplacerelation/>. Der Pfad ist jeweils `<typ1><typ2>relation`, in dieser Reihenfolge: `person`, `institution`, `place`, `event`, `work`, z. B. `personperson`, `institutionplace`, `placeevent`, `eventwork`, `workwork`.
+Alle Typen eines Paars: <https://pmb.acdh.oeaw.ac.at/apis/api/vocabularies/personplacerelation/>. Der Pfad lautet `<typ1><typ2>relation` in der Reihenfolge `person`, `institution`, `place`, `event`, `work` (z. B. `personperson`, `institutionplace`, `eventwork`).
 
 ## 4. Vorlagen nach Entitätstyp
 
-Jede Vorlage enthält die Spalten aus Abschnitt 2 und dazu die typspezifischen Spalten.
+Zusätzlich zu Abschnitt 2 gibt es diese Spalten. Die erste Zeile jedes Beispiels ist die Kopfzeile.
 
 ### 4.1 Person
 
-| Spalte                 | Pflicht | Mehrfach | Inhalt |
-|------------------------|---------|----------|--------|
-| `name`                 | ja¹     | nein     | Nachname |
-| `first_name`           | ja¹     | nein     | Vorname(n) |
-| `gender`               | nein    | nein     | `female`, `male` oder `third gender` |
-| `profession`           | nein    | ja       | Berufe (Vokabular *ProfessionType*) |
-| `title`                | nein    | ja       | Titel (Vokabular *Title*, z. B. `Baron/Baronin`) |
-| `start_date_written`   | nein    | nein     | Geburtsdatum |
-| `end_date_written`     | nein    | nein     | Sterbedatum |
+| Spalte       | Pflicht | Mehrfach | Inhalt |
+|--------------|---------|----------|--------|
+| `name`       | ja¹     | nein     | Nachname |
+| `first_name` | ja¹     | nein     | Vorname(n) |
+| `gender`     | nein    | nein     | `female`, `male` oder `third gender` |
+| `profession` | nein    | ja       | Berufe (Vokabular *ProfessionType*) |
+| `title`      | nein    | ja       | Titel (Vokabular *Title*, z. B. `Baron/Baronin`) |
 
-¹ Mindestens eines der beiden Felder `name` oder `first_name` muss ausgefüllt sein.
+¹ Mindestens eines von beiden.
 
 Labeltypen: `label_person_namensvariante_nachname`, `label_person_namensvariante_vorname`, `label_person_geburtsname_nachname`, `label_person_geburtsname-vorname`, `label_person_ehename_nachname`, `label_person_pseudonym`, `label_person_rufname`, `label_person_adoptierter-nachname`, `label_person_geschieden`, `label_person_verwitwet`
-
-Kopfzeile:
-
-```csv
-domain,domain_uri,pmb_id,name,first_name,gender,profession,title,start_date_written,end_date_written,uris,person,place,work,institution,event,label_person_pseudonym,label_person_geburtsname_nachname,collection,notes,references,img_url
-```
-
-Beispiel (Geburts- und Sterbeort Wien, Vater Johann Schnitzler über die Gegenrichtung von „ist Elternteil von“):
 
 ```csv
 domain,domain_uri,pmb_id,name,first_name,gender,profession,title,start_date_written,end_date_written,uris,person,place,work,institution,event,label_person_pseudonym,label_person_geburtsname_nachname,collection,notes,references,img_url
@@ -210,25 +169,12 @@ schnitzler-briefe,https://schnitzler-briefe.acdh.oeaw.ac.at/pmb2121.html,2121,Sc
 
 ### 4.2 Ort
 
-| Spalte               | Pflicht | Mehrfach | Inhalt |
-|----------------------|---------|----------|--------|
-| `name`               | ja      | nein     | Ortsname |
-| `kind`               | nein    | nein     | Ortstyp (Vokabular *PlaceType*, z. B. `Besiedelter Ort (A.BSO)`) |
-| `coordinates`        | nein    | nein     | Koordinaten als Geo-URI `geo:<breite>,<länge>`, Dezimalzahlen mit Punkt, z. B. `geo:48.20849,16.37208`. Breite -90 bis 90, Länge -180 bis 180. |
-| `start_date_written` | nein    | nein     | Gründung bzw. Errichtung |
-| `end_date_written`   | nein    | nein     | Auflösung bzw. Abriss |
-
-`coordinates` wird in die PMB-Felder `lat` und `lng` aufgeteilt. Liegt einer der Werte außerhalb des Bereichs, bleiben beide leer. Die Form `geo:…` ist nötig, weil Google Sheets eine einzelne Dezimalzahl wie `48.20849` in `4.820.849` umwandelt.
+| Spalte        | Pflicht | Mehrfach | Inhalt |
+|---------------|---------|----------|--------|
+| `kind`        | nein    | nein     | Ortstyp (Vokabular *PlaceType*, z. B. `Besiedelter Ort (A.BSO)`) |
+| `coordinates` | nein    | nein     | `geo:<breite>,<länge>` mit Dezimalpunkt, z. B. `geo:48.20849,16.37208`. Liegt ein Wert außerhalb von ±90 bzw. ±180, bleiben `lat` und `lng` leer. |
 
 Labeltypen: `label_ort_namensvariante`, `label_ort_früherer_name`
-
-Kopfzeile:
-
-```csv
-domain,domain_uri,pmb_id,name,kind,coordinates,start_date_written,end_date_written,uris,person,place,work,institution,event,label_ort_namensvariante,label_ort_früherer_name,collection,notes,references,img_url
-```
-
-Beispiel:
 
 ```csv
 domain,domain_uri,pmb_id,name,kind,coordinates,start_date_written,end_date_written,uris,person,place,work,institution,event,label_ort_namensvariante,label_ort_früherer_name,collection,notes,references,img_url
@@ -237,22 +183,11 @@ wienerschnitzler,,,Wien,Besiedelter Ort (A.BSO),"geo:48.20849,16.37208",,,https:
 
 ### 4.3 Werk
 
-| Spalte               | Pflicht | Mehrfach | Inhalt |
-|----------------------|---------|----------|--------|
-| `name`               | ja      | nein     | Titel des Werks |
-| `kind`               | nein    | nein     | Werktyp (Vokabular *WorkType*, z. B. `Roman`, `Mehraktiges Drama`, `Gedicht`) |
-| `start_date_written` | nein    | nein     | Entstehung bzw. Erscheinen |
-| `end_date_written`   | nein    | nein     | Ende der Entstehung, falls ein Zeitraum gemeint ist |
+| Spalte | Pflicht | Mehrfach | Inhalt |
+|--------|---------|----------|--------|
+| `kind` | nein    | nein     | Werktyp (Vokabular *WorkType*, z. B. `Roman`, `Mehraktiges Drama`, `Gedicht`) |
 
 Labeltypen: `label_werk_namensvariante`, `label_werk_arbeitstitel`, `label_werk_unter-diesem-namen-oder-kürzel-veröffentlicht`, `label_werk_bibliografische-angabe`, `label_werk_link`
-
-Kopfzeile:
-
-```csv
-domain,domain_uri,pmb_id,name,kind,start_date_written,end_date_written,uris,person,place,work,institution,event,label_werk_namensvariante,label_werk_arbeitstitel,collection,notes,references,img_url
-```
-
-Beispiel (Urheber über die GND-URI, die bei Schnitzler bereits in der PMB gespeichert ist):
 
 ```csv
 domain,domain_uri,pmb_id,name,kind,start_date_written,end_date_written,uris,person,place,work,institution,event,label_werk_namensvariante,label_werk_arbeitstitel,collection,notes,references,img_url
@@ -261,22 +196,11 @@ schnitzler-briefe,,,Liebelei,Mehraktiges Drama,1894,,https://d-nb.info/gnd/75220
 
 ### 4.4 Institution
 
-| Spalte               | Pflicht | Mehrfach | Inhalt |
-|----------------------|---------|----------|--------|
-| `name`               | ja      | nein     | Name der Institution |
-| `kind`               | nein    | nein     | Institutionstyp (Vokabular *InstitutionType*, z. B. `Verlag`, `Zeitschriftenredaktion`) |
-| `start_date_written` | nein    | nein     | Gründung |
-| `end_date_written`   | nein    | nein     | Auflösung |
+| Spalte | Pflicht | Mehrfach | Inhalt |
+|--------|---------|----------|--------|
+| `kind` | nein    | nein     | Institutionstyp (Vokabular *InstitutionType*, z. B. `Verlag`, `Zeitschriftenredaktion`) |
 
 Labeltypen: `label_institution_namensvariante`
-
-Kopfzeile:
-
-```csv
-domain,domain_uri,pmb_id,name,kind,start_date_written,end_date_written,uris,person,place,work,institution,event,label_institution_namensvariante,collection,notes,references,img_url
-```
-
-Beispiel (Sitz Berlin über GeoNames):
 
 ```csv
 domain,domain_uri,pmb_id,name,kind,start_date_written,end_date_written,uris,person,place,work,institution,event,label_institution_namensvariante,collection,notes,references,img_url
@@ -285,22 +209,11 @@ schnitzler-fischer,,,S. Fischer Verlag,Verlag,1886,,https://d-nb.info/gnd/43325-
 
 ### 4.5 Ereignis
 
-| Spalte               | Pflicht | Mehrfach | Inhalt |
-|----------------------|---------|----------|--------|
-| `name`               | ja      | nein     | Bezeichnung des Ereignisses |
-| `kind`               | nein    | nein     | Ereignistyp (Vokabular *EventType*, z. B. `Uraufführung`, `Vorlesung`, `Konzert`) |
-| `start_date_written` | nein    | nein     | Beginn |
-| `end_date_written`   | nein    | nein     | Ende (bei eintägigen Ereignissen leer lassen) |
+| Spalte | Pflicht | Mehrfach | Inhalt |
+|--------|---------|----------|--------|
+| `kind` | nein    | nein     | Ereignistyp (Vokabular *EventType*, z. B. `Uraufführung`, `Vorlesung`, `Konzert`) |
 
-Labeltypen: Für Ereignisse gibt es derzeit keine Labeltypen (Präfix wäre `Ereignis_`). Spalten `label_…` sind deshalb nicht erlaubt.
-
-Kopfzeile:
-
-```csv
-domain,domain_uri,pmb_id,name,kind,start_date_written,end_date_written,uris,person,place,work,institution,event,collection,notes,references,img_url
-```
-
-Beispiel (Adele Sandrock und Liebelei über die GND, Burgtheater als Ort und als Institution über die PMB-ID):
+`end_date_written` bei eintägigen Ereignissen leer lassen. Für Ereignisse gibt es keine Labeltypen, `label_…`-Spalten sind nicht erlaubt.
 
 ```csv
 domain,domain_uri,pmb_id,name,kind,start_date_written,end_date_written,uris,person,place,work,institution,event,collection,notes,references,img_url
@@ -309,49 +222,46 @@ schnitzler-kultur,,,"Uraufführung von Liebelei, Burgtheater, 9.10.1895",Urauff�
 
 ## 5. Erlaubte Werte für `domain`
 
-Die Domain muss einer der Kurznamen aus `DOMAIN_MAPPING` in [pmb/settings.py](pmb/settings.py) sein. Diese Liste ist maßgeblich; neue Projekte müssen dort eingetragen werden, bevor importiert wird (das legt auch die Farbe fest).
-
-Derzeit eingetragene Projekt-Domains:
+Maßgeblich ist `DOMAIN_MAPPING` in [pmb/settings.py](pmb/settings.py); neue Projekte werden dort vor dem Import eingetragen. Derzeit:
 
 `anno`, `anno-theaterzettel`, `auden-musulin-papers`, `bahr-textverzeichnis`, `bahr-TSN`, `brahms-online`, `burgtheater`, `dla-marbach`, `dritte-walpurgisnacht`, `fackel`, `hanslick-online`, `ibsenstage`, `kraus-vorleser`, `legalkraus`, `oebl`, `oeml`, `pmb`, `schnitzler-bahr`, `schnitzler-briefe`, `schnitzler-fischer`, `schnitzler-interviews`, `schnitzler-kino`, `schnitzler-kultur`, `schnitzler-lektueren`, `schnitzler-mikrofilme`, `schnitzler-tagebuch`, `schnitzler-zeitungen`, `schoenberg-ue`, `schubert-digital`, `semantickraus`, `spielplan-oper`, `thun-korrespondenz`, `tillich-briefe`, `wedekind-korrespondenz`, `wien-wo-es-war`, `wienerschnitzler`, `wiengeschichtewiki`, `zweig-digital`
 
-Normdaten-Domains (`gnd`, `wikidata`, `geonames`, `wikipedia`) sind in der Spalte `domain` nicht erlaubt. Normdaten-URIs gehören in die Spalte `uris`.
+Normdaten-Domains (`gnd`, `wikidata`, `geonames`, `wikipedia`) sind nicht erlaubt; diese URIs gehören in `uris`.
 
-Die Domain wirkt beim Import so:
-
-- `domain_uri` wird mit dieser Domain als URI der Entität gespeichert.
-- Die Entität wird der Sammlung zugeordnet, deren `related_domain` diese Domain enthält.
+Die Domain bestimmt, unter welcher Domain `domain_uri` gespeichert wird, und ordnet die Entität der Sammlung zu, deren `related_domain` sie enthält.
 
 ## 6. Datumsformate
 
-`start_date_written` und `end_date_written` sowie die Datumsangaben von Beziehungen in `{…}` werden wie bei der Eingabe im Webformular interpretiert. Empfohlen ist ISO-Schreibweise:
+Gilt für `start_date_written`, `end_date_written` und Daten in `{…}`:
 
-| Eingabe                                | Bedeutung                                   |
-|----------------------------------------|---------------------------------------------|
-| `1862-05-15`                           | genauer Tag                                 |
-| `1862-05`                              | Monat (Zeitraum 1.–31.5.1862)               |
-| `1862`                                 | Jahr (Zeitraum 1.1.–31.12.1862)             |
-| `15.5.1862`                            | genauer Tag, deutsche Schreibweise          |
-| `ab 1900`, `bis 1900`                  | offener Zeitraum                            |
-| `[5.?] Mai 1900<1900-05-05>`           | geschriebenes Datum: freier Text, gefolgt vom Datum in spitzen Klammern. Angezeigt wird der Text, gerechnet wird mit dem Datum in Klammern. |
-| `um 1900<1900-01-01,1895-01-01,1905-12-31>` | freier Text mit Datum, frühestem und spätestem Datum in spitzen Klammern |
+| Eingabe                       | Bedeutung |
+|-------------------------------|-----------|
+| `1862-05-15`                  | Tag (empfohlen) |
+| `1862-05`                     | Monat |
+| `1862`                        | Jahr |
+| `15.5.1862`                   | Tag, deutsche Schreibweise |
+| `ab 1900`, `bis 1900`         | offener Zeitraum |
+| `[5.?] Mai 1900<1900-05-05>`  | geschriebenes Datum: angezeigt wird der Text, gerechnet mit dem Datum in `<…>` |
+
+In spitzen Klammern steht **immer genau ein ISO-Datum `YYYY-MM-DD`**. Bei unsicheren Daten mit mehreren Möglichkeiten nur das erste, z. B. `5. oder 6. Mai 1900<1900-05-05>`.
 
 ## 7. Fehlerbericht
 
-Zeilen, die nicht importiert werden können, werden mit Zeilennummer und Grund in einem Fehlerbericht ausgegeben. Die übrigen Zeilen werden trotzdem importiert. Gründe sind zum Beispiel:
+Nicht importierbare Zeilen werden mit Zeilennummer und Grund gemeldet; die übrigen werden importiert. Gründe:
 
-- `domain` fehlt oder ist nicht in `DOMAIN_MAPPING` eingetragen,
-- `name` fehlt (bei Personen: `name` und `first_name` fehlen),
-- unbekannter oder mehrdeutiger Vokabularwert in `profession`, `title` oder `kind`,
-- Labeltyp ohne passendes Präfix für den Entitätstyp,
-- unbekannte Spalte (die ganze Datei wird dann nicht importiert),
-- `pmb_id` existiert nicht oder gehört zu einem anderen Entitätstyp,
+- `domain` fehlt oder ist nicht in `DOMAIN_MAPPING`,
+- `name` fehlt (Personen: `name` und `first_name`),
+- unbekannter oder mehrdeutiger Vokabularwert,
+- Labeltyp passt nicht zum Entitätstyp,
+- unbekannte Spalte (dann wird die ganze Datei nicht importiert),
+- `pmb_id` existiert nicht oder hat einen anderen Entitätstyp,
+- `collection`-ID existiert nicht,
 - URIs einer Zeile zeigen auf verschiedene PMB-Entitäten.
 
-Nur als Warnung (die Zeile wird importiert, die Beziehung fehlt oder kommt hinzu):
+Nur Warnung (Zeile wird importiert):
 
-- eine Beziehung ist nicht wie in Abschnitt 3 aufgebaut (z. B. fehlendes `r` oder `:`, nicht geschlossene `{`),
-- die Beziehungs-ID existiert nicht oder passt nicht zu den beiden Entitätstypen, oder sie hat ein `-` bei verschiedenen Entitätstypen,
-- ein Ziel kann nicht aufgelöst werden oder zeigt auf eine Entität des falschen Typs,
-- ein Datum in `{…}` kann nicht interpretiert werden,
-- eine Person hat schon einen anderen Geburts- oder Sterbeort.
+- Beziehung falsch aufgebaut (fehlendes `r` oder `:`, offene `{`),
+- Beziehungs-ID existiert nicht, passt nicht zu den Typen oder hat ein `-` bei verschiedenen Typen,
+- Ziel nicht auflösbar oder vom falschen Typ,
+- Datum in `{…}` nicht interpretierbar,
+- abweichender Geburts- oder Sterbeort.
